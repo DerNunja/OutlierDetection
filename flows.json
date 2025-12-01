@@ -1,0 +1,184 @@
+[
+    {
+        "id": "7c44d1fe43601b9e",
+        "type": "tab",
+        "label": "Flow 1",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "c50b8179746af7a6",
+        "type": "tcp in",
+        "z": "7c44d1fe43601b9e",
+        "name": "",
+        "server": "server",
+        "host": "",
+        "port": "8000",
+        "datamode": "stream",
+        "datatype": "buffer",
+        "newline": "",
+        "topic": "",
+        "trim": false,
+        "base64": false,
+        "tls": "",
+        "x": 220,
+        "y": 160,
+        "wires": [
+            [
+                "f1f6eca.4b6aa1"
+            ]
+        ]
+    },
+    {
+        "id": "884e0e4225108380",
+        "type": "debug",
+        "z": "7c44d1fe43601b9e",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 630,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "f1f6eca.4b6aa1",
+        "type": "function",
+        "z": "7c44d1fe43601b9e",
+        "name": "BeAPart2JS",
+        "func": "let pos = 0;\nlet buffer = msg.payload;\n\n/* Hardest hit is the left shift. It is not! positive int and yields to an overrun\n * Instead using left shift, we need to use Math.pow!\n */\n\nfunction readInt()\n{\n    let a = buffer[3+pos];\n    let b = buffer[2+pos];\n    let c = buffer[1+pos];\n    let d = buffer[pos];\n\n    let res = a * Math.pow(2,24) +\n        b * Math.pow(2,16) +\n        c * Math.pow(2,8) +\n        d;\n\n    pos += 4;\n\n    return res;\n}\n\nfunction readLong()\n{\n    let a = readInt();\n    let b = readInt();\n    return b * Math.pow(2,32) + a;\n}\n\nfunction readString()\n{\n    let len = buffer[pos];\n    pos++;\n    let cpy = buffer.slice(pos, pos+len);\n    pos+=len;\n    return String.fromCharCode(...cpy);\n}\n\n\nlet eid = readString();\nlet numEvents = readInt();\nlet numMeasures = readInt();\nlet now = readLong();\n\nlet events = [];\nlet measures = [];\nfor (let i = 0; i < numEvents;i++)\n{\n    events.push(readInt());\n}\n\nfor (let i = 0; i < numMeasures;i++)\n{\n    let name = readString();\n    let val  = readInt();\n    measures.push({\n        name: name,\n        value: val\n    });\n}\n\n\nmsg.payload = {name: msg.topic, eid: eid, date: now, events: events, measures: measures};\n\n\n\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 430,
+        "y": 160,
+        "wires": [
+            [
+                "bdcad104344f8361",
+                "884e0e4225108380"
+            ]
+        ]
+    },
+    {
+        "id": "bdcad104344f8361",
+        "type": "function",
+        "z": "7c44d1fe43601b9e",
+        "name": "GetNumber",
+        "func": "const TEMP_NAMES = [\"temp\", \"temperature\", \"temperatur\"];\n\nconst measures = msg.payload && msg.payload.measures ? msg.payload.measures : [];\n\nlet tempMeasure = null;\n\n// alle Namen in Kleinbuchstaben vergleichen\nfor (let m of measures) {\n    if (!m.name) continue;\n    const lname = String(m.name).toLowerCase();\n\n    // exakter Match oder Name enthält \"temp\"\n    if (TEMP_NAMES.includes(lname) || lname.includes(\"temp\")) {\n        tempMeasure = m;\n        break;\n    }\n}\n\nif (!tempMeasure) {\n    node.warn(\"Keine Temperatur-Messung im Paket gefunden. Gefundene Names: \" +\n        measures.map(m => m.name).join(\", \"));\n    return null;   // Nachricht verwerfen\n}\n\n// Rohwert\nlet raw = tempMeasure.value;\n\n// Wenn dein Sim direkt °C liefert, KEINE Skalierung:\n// z.B. 21 -> 21°C\nlet temperature = raw * 1.0;   // ggf. anpassen, falls anders skaliert\n\n// Temperatur + Meta-Daten auf msg legen\nmsg.temperature = temperature;\nmsg.timestamp = msg.payload.date;\nmsg.eid = msg.payload.eid;\n\nmsg.payload = {\n    eid: msg.eid,\n    timestamp: msg.timestamp,\n    temperature: msg.temperature\n};\n\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 630,
+        "y": 160,
+        "wires": [
+            [
+                "89fd274b91e1c3ce",
+                "9794addbb53b31e7"
+            ]
+        ]
+    },
+    {
+        "id": "d0cb5870a8453b80",
+        "type": "function",
+        "z": "7c44d1fe43601b9e",
+        "name": "buffer",
+        "func": "const BUFFER_KEY = \"tempBuffer\";\nconst MAX_BUFFER_SIZE = 100;  // wie viele Werte du behalten willst\n\nlet buf = flow.get(BUFFER_KEY) || [];\n\n// Temperatur aus msg holen (von GetNumber/Outlier)\nconst value = msg.temperature;\n\n// Nur nicht-Ausreißer in den Buffer aufnehmen\nif (msg.isOutlier === false && typeof value === \"number\" && !isNaN(value)) {\n    buf.push(value);\n\n    // FIFO: älteste Werte entfernen\n    if (buf.length > MAX_BUFFER_SIZE) {\n        buf.shift();\n    }\n\n    flow.set(BUFFER_KEY, buf);\n} else {\n    // Outlier oder ungültiger Wert -> NICHT in den Buffer\n    // Trotzdem kann die Nachricht weiter z.B. zum Debug gehen.\n}\n\n// Für Debug: aktuelle Buffer-Länge anhängen\nmsg.payload = {\n    eid: msg.eid,\n    timestamp: msg.timestamp,\n    temperature: msg.temperature,\n    isOutlier: msg.isOutlier,\n    alert: msg.alert,\n    bufferSize: buf.length\n};\n\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 950,
+        "y": 160,
+        "wires": [
+            [
+                "a3c81cfbdd6be45f"
+            ]
+        ]
+    },
+    {
+        "id": "89fd274b91e1c3ce",
+        "type": "function",
+        "z": "7c44d1fe43601b9e",
+        "name": "Outlier",
+        "func": "const BUFFER_KEY = \"tempBuffer\";    // Name im Flow-Kontext\nconst MIN_BUFFER_SIZE = 10;         // Mindestanzahl an Werten, bevor wir prüfen\nconst SIGMA_FACTOR = 3;             // k in der k-Sigma-Regel\n\n// aktuelle Temperatur\nconst value = msg.temperature;\nif (typeof value !== \"number\" || isNaN(value)) {\n    node.warn(\"Outlier: msg.temperature ist kein gültiger Zahlenwert\");\n    return null;\n}\n\n// Buffer aus Flow-Kontext holen (wird von 'buffer'-Node gepflegt)\nlet buf = flow.get(BUFFER_KEY) || [];\n\n// Wenn noch nicht genug Werte: Warm-up-Phase\nif (buf.length < MIN_BUFFER_SIZE) {\n    msg.isOutlier = false;\n    msg.phase = \"warmup\";\n    // Nachricht weiter zur buffer-Node -> diese fügt den Wert hinzu\n    return msg;\n}\n\n// Hilfsfunktionen\nfunction median(arr) {\n    const sorted = [...arr].sort((a, b) => a - b);\n    const n = sorted.length;\n    const mid = Math.floor(n / 2);\n    if (n % 2 === 0) {\n        return (sorted[mid - 1] + sorted[mid]) / 2;\n    } else {\n        return sorted[mid];\n    }\n}\n\nfunction mean(arr) {\n    return arr.reduce((s, x) => s + x, 0) / arr.length;\n}\n\nfunction stdDev(arr, mu) {\n    const m = (typeof mu === \"number\") ? mu : mean(arr);\n    const variance = arr.reduce((s, x) => s + Math.pow(x - m, 2), 0) / arr.length;\n    return Math.sqrt(variance);\n}\n\n// Median und Sigma bestimmen\nconst med = median(buf);\nconst sigma = stdDev(buf, med);\n\n// Grenzen basierend auf Median ± k * sigma\nconst lower = med - SIGMA_FACTOR * sigma;\nconst upper = med + SIGMA_FACTOR * sigma;\n\n// Ausreißerprüfung\nlet isOutlier = (value < lower || value > upper);\nmsg.isOutlier = isOutlier;\nmsg.median = med;\nmsg.sigma = sigma;\nmsg.boundaries = { lower, upper };\n\nif (isOutlier) {\n    // Hier kannst du deine Message formulieren\n    if (value > upper) {\n        msg.alert = `Temperatur zu hoch: ${value.toFixed(2)} °C (Median ${med.toFixed(2)} °C)`;\n    } else {\n        msg.alert = `Temperatur zu niedrig: ${value.toFixed(2)} °C (Median ${med.toFixed(2)} °C)`;\n    }\n\n    // WICHTIG: diese Nachricht geht trotzdem noch an den buffer-Node,\n    // aber der buffer-Node wird den Wert NICHT in den Buffer aufnehmen,\n    // weil msg.isOutlier === true ist.\n} else {\n    msg.alert = null;   // kein Alarm\n}\n\nmsg.payload = {\n    eid: msg.eid,\n    timestamp: msg.timestamp,\n    temperature: value,\n    isOutlier,\n    median: med,\n    sigma,\n    lower,\n    upper,\n    alert: msg.alert,\n    bufferSize: buf.length,\n    phase: msg.phase || \"running\"\n};\n\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 790,
+        "y": 160,
+        "wires": [
+            [
+                "d0cb5870a8453b80",
+                "96d3832f0aa9d595"
+            ]
+        ]
+    },
+    {
+        "id": "9794addbb53b31e7",
+        "type": "debug",
+        "z": "7c44d1fe43601b9e",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 850,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "96d3832f0aa9d595",
+        "type": "debug",
+        "z": "7c44d1fe43601b9e",
+        "name": "debug 3",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1070,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "a3c81cfbdd6be45f",
+        "type": "debug",
+        "z": "7c44d1fe43601b9e",
+        "name": "debug 4",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1270,
+        "y": 300,
+        "wires": []
+    }
+]
