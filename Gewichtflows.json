@@ -1,0 +1,520 @@
+[
+    {
+        "id": "9c28fb04373588ad",
+        "type": "tab",
+        "label": "Messwerte sichten",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "de4ab2765995c293",
+        "type": "OpcUa-Client",
+        "z": "9c28fb04373588ad",
+        "endpoint": "439bc5fe93132122",
+        "action": "subscribe",
+        "deadbandtype": "a",
+        "deadbandvalue": 1,
+        "time": "0.1",
+        "timeUnit": "s",
+        "certificate": "n",
+        "localfile": "",
+        "localkeyfile": "",
+        "securitymode": "None",
+        "securitypolicy": "None",
+        "useTransport": false,
+        "maxChunkCount": 1,
+        "maxMessageSize": 8192,
+        "receiveBufferSize": 8192,
+        "sendBufferSize": 8192,
+        "setstatusandtime": false,
+        "keepsessionalive": false,
+        "name": "",
+        "applicationName": "",
+        "applicationUri": "",
+        "x": 920,
+        "y": 340,
+        "wires": [
+            [
+                "3a6d0d4020cc0d51",
+                "50e6284e982d40e6",
+                "2bd9fd6e95c006f6"
+            ],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "0d8ca846982e7636",
+        "type": "OpcUa-Item",
+        "z": "9c28fb04373588ad",
+        "item": "ns=3;s=\"Daten\".\"Gewicht\"[0]",
+        "datatype": "Float",
+        "value": "",
+        "name": "",
+        "x": 680,
+        "y": 340,
+        "wires": [
+            [
+                "de4ab2765995c293",
+                "33db23f14836d8de"
+            ]
+        ]
+    },
+    {
+        "id": "3a6d0d4020cc0d51",
+        "type": "debug",
+        "z": "9c28fb04373588ad",
+        "name": "debug 6",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1260,
+        "y": 540,
+        "wires": []
+    },
+    {
+        "id": "537b58144a5cae76",
+        "type": "inject",
+        "z": "9c28fb04373588ad",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 480,
+        "y": 340,
+        "wires": [
+            [
+                "0d8ca846982e7636"
+            ]
+        ]
+    },
+    {
+        "id": "2bd9fd6e95c006f6",
+        "type": "ui-chart",
+        "z": "9c28fb04373588ad",
+        "group": "a1b2c3d4e5f6a7b8",
+        "name": "",
+        "label": "ungefiltert - Gewicht",
+        "order": 2,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "100",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "500",
+        "colors": [
+            "#0095ff",
+            "#ff0000",
+            "#ff7f0e",
+            "#2ca02c",
+            "#a347e1",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 6,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1320,
+        "y": 160,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "33db23f14836d8de",
+        "type": "debug",
+        "z": "9c28fb04373588ad",
+        "name": "debug 7",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 900,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "50e6284e982d40e6",
+        "type": "function",
+        "z": "9c28fb04373588ad",
+        "name": "filter",
+        "func": "const BUFFER_KEY = \"Buffer\";\nconst MIN_BUFFER_SIZE = 5;\nconst MAX_BUFFER_SIZE = 10;\n\nconst gewicht = Number(msg.payload);\nmsg.gewicht = gewicht;\n\nlet buf = flow.get(BUFFER_KEY) || [];\n\n// Buffer aktualisieren\nbuf.push(gewicht);\n\nif (buf.length > MAX_BUFFER_SIZE) {\n    buf.shift();   // ältesten Wert entfernen\n}\n\nflow.set(BUFFER_KEY, buf);\n\n// Warmup-Phase\nif (buf.length < MIN_BUFFER_SIZE) {\n    msg.isOutlier = false;\n    msg.phase = \"warmup\";\n    msg.median = null;\n    return msg;\n}\n\n// Median berechnen\nfunction median(arr) {\n    const sorted = [...arr].sort((a, b) => a - b);\n    const n = sorted.length;\n    const mid = Math.floor(n / 2);\n    return n % 2 === 0 ?\n        (sorted[mid - 1] + sorted[mid]) / 2 :\n        sorted[mid];\n}\n\nmsg.median = median(buf);\nmsg.isOutlier = false;\n\n// Speichern für Graph\nmsg.payload = msg.median;\nmsg.topic = \"Median gefiltert\";\n\nreturn msg;\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1250,
+        "y": 320,
+        "wires": [
+            [
+                "601b5739dd373671",
+                "a0a8d313e5b8450f",
+                "8a50ccb7368e6d46"
+            ]
+        ]
+    },
+    {
+        "id": "c4851facb1ed60b3",
+        "type": "inject",
+        "z": "9c28fb04373588ad",
+        "name": "clear",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "[]",
+        "payloadType": "json",
+        "x": 1090,
+        "y": 160,
+        "wires": [
+            [
+                "2bd9fd6e95c006f6"
+            ]
+        ]
+    },
+    {
+        "id": "a68d326d9c0af5b4",
+        "type": "debug",
+        "z": "9c28fb04373588ad",
+        "name": "debug 8",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1720,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "601b5739dd373671",
+        "type": "function",
+        "z": "9c28fb04373588ad",
+        "name": "Klassifikation",
+        "func": "const ranges = {\n    pappel:      { min: 16.5, max: 17.5 },\n    buche_duenn: { min: 27.5, max: 28.5 },\n    buche_dick:  { min: 51.5, max: 52.5 }\n};\n\nlet buf = flow.get(\"Buffer\") || [];\n\nconst gewicht = msg.gewicht;\nconst median  = msg.median;\n\nlet klasse = \"unbekannt\";\n\nfunction distance(x1, x2) {\n    return Math.abs(x1 - x2);\n}\n\nconst refs = {\n    \"Pappel\": {\n        ref: (ranges.pappel.min + ranges.pappel.max) / 2\n    },\n    \"Buche dünn\": {\n        ref: (ranges.buche_duenn.min + ranges.buche_duenn.max) / 2\n    },\n    \"Buche dick\": {\n        ref: (ranges.buche_dick.min + ranges.buche_dick.max) / 2\n    }\n};\n\n\nconst MAX_DIST = 2.0;\n\nlet bestClass = \"unbekannt\";\nlet bestDist  = Infinity;\n\n// Nur klassifizieren, wenn Median existiert\nif (median !== null && !isNaN(median)) {\n    for (const [name, info] of Object.entries(refs)) {\n        const d = distance(median, info.ref);\n        if (d < bestDist) {\n            bestDist  = d;\n            bestClass = name;\n        }\n    }\n\n    // Threshold prüfen\n    if (bestDist <= MAX_DIST) {\n        klasse = bestClass;\n    } else {\n        klasse = \"unbekannt\";\n    }\n}\n\n// Logging\nconsole.log(`Gewicht: ${gewicht.toFixed(2)} | Median: ${median} | Klasse: ${klasse} | Distanz: ${bestDist}`);\n\nmsg.payload = {\n    gewicht,\n    median,\n    klasse,\n    distanz: bestDist,\n    bufferSize: buf.length\n};\n\n// Ausgabe in Text für Dashboard\nmsg.klasse = klasse;\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1510,
+        "y": 320,
+        "wires": [
+            [
+                "a68d326d9c0af5b4",
+                "c2572b26288f6dcc"
+            ]
+        ]
+    },
+    {
+        "id": "a0a8d313e5b8450f",
+        "type": "debug",
+        "z": "9c28fb04373588ad",
+        "name": "debug 9",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "targetType": "full",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1380,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "8a50ccb7368e6d46",
+        "type": "ui-chart",
+        "z": "9c28fb04373588ad",
+        "group": "a1b2c3d4e5f6a7b8",
+        "name": "",
+        "label": "gefiltert - Gewicht",
+        "order": 3,
+        "chartType": "line",
+        "category": "topic",
+        "categoryType": "msg",
+        "xAxisLabel": "",
+        "xAxisProperty": "",
+        "xAxisPropertyType": "timestamp",
+        "xAxisType": "time",
+        "xAxisFormat": "",
+        "xAxisFormatType": "auto",
+        "xmin": "",
+        "xmax": "",
+        "yAxisLabel": "",
+        "yAxisProperty": "payload",
+        "yAxisPropertyType": "msg",
+        "ymin": "",
+        "ymax": "100",
+        "bins": 10,
+        "action": "append",
+        "stackSeries": false,
+        "pointShape": "circle",
+        "pointRadius": 4,
+        "showLegend": true,
+        "removeOlder": 1,
+        "removeOlderUnit": "3600",
+        "removeOlderPoints": "500",
+        "colors": [
+            "#0095ff",
+            "#ff0000",
+            "#ff7f0e",
+            "#2ca02c",
+            "#a347e1",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "textColor": [
+            "#666666"
+        ],
+        "textColorDefault": true,
+        "gridColor": [
+            "#e5e5e5"
+        ],
+        "gridColorDefault": true,
+        "width": 6,
+        "height": 8,
+        "className": "",
+        "interpolation": "linear",
+        "x": 1570,
+        "y": 220,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "4efb2c03f352ab14",
+        "type": "inject",
+        "z": "9c28fb04373588ad",
+        "name": "clear",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "[]",
+        "payloadType": "json",
+        "x": 1350,
+        "y": 220,
+        "wires": [
+            [
+                "8a50ccb7368e6d46"
+            ]
+        ]
+    },
+    {
+        "id": "c2572b26288f6dcc",
+        "type": "ui-text",
+        "z": "9c28fb04373588ad",
+        "group": "a1b2c3d4e5f6a7b8",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "name": "",
+        "label": "Holzart",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#717171",
+        "wrapText": false,
+        "className": "",
+        "value": "klasse",
+        "valueType": "msg",
+        "x": 1720,
+        "y": 420,
+        "wires": []
+    },
+    {
+        "id": "439bc5fe93132122",
+        "type": "OpcUa-Endpoint",
+        "endpoint": "opc.tcp://172.23.193.10:4840",
+        "secpol": "None",
+        "secmode": "None",
+        "none": true,
+        "login": false,
+        "usercert": false,
+        "usercertificate": "",
+        "userprivatekey": ""
+    },
+    {
+        "id": "a1b2c3d4e5f6a7b8",
+        "type": "ui-group",
+        "name": "Historie",
+        "page": "e0f2f8f3f2a64b7a",
+        "width": 12,
+        "height": 1,
+        "order": 1,
+        "showTitle": true,
+        "className": "",
+        "visible": "true",
+        "disabled": "false",
+        "groupType": "default"
+    },
+    {
+        "id": "e0f2f8f3f2a64b7a",
+        "type": "ui-page",
+        "name": "machine",
+        "ui": "74fddf0e9298beb9",
+        "path": "/machine",
+        "icon": "",
+        "layout": "grid",
+        "theme": "302e3287f635dd2e",
+        "breakpoints": [
+            {
+                "name": "Default",
+                "px": "0",
+                "cols": "3"
+            },
+            {
+                "name": "Tablet",
+                "px": "576",
+                "cols": "6"
+            },
+            {
+                "name": "Small Desktop",
+                "px": "768",
+                "cols": "9"
+            },
+            {
+                "name": "Desktop",
+                "px": "1024",
+                "cols": "12"
+            }
+        ],
+        "order": 1,
+        "className": "",
+        "visible": true,
+        "disabled": false
+    },
+    {
+        "id": "74fddf0e9298beb9",
+        "type": "ui-base",
+        "name": "My Dashboard",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
+        ],
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": false
+    },
+    {
+        "id": "302e3287f635dd2e",
+        "type": "ui-theme",
+        "name": "Default Theme",
+        "colors": {
+            "surface": "#ffffff",
+            "primary": "#0094CE",
+            "bgPage": "#eeeeee",
+            "groupBg": "#ffffff",
+            "groupOutline": "#cccccc"
+        },
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
+    },
+    {
+        "id": "e93b108a65f3ca07",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-contrib-opcua": "0.2.345",
+            "@flowfuse/node-red-dashboard": "1.29.0"
+        }
+    }
+]
